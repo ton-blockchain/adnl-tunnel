@@ -50,6 +50,20 @@ func (s *Section) checkSeqno(seqno uint32, cached bool) bool {
 
 	if seqno > obj.latest {
 		diff := seqno - obj.latest
+		if diff > (1 << 31) {
+			// Pre-wraparound packet behind obj.latest in modular uint32 space.
+			behind := obj.latest - seqno
+			if behind >= totalBits {
+				return false
+			}
+			wordIndex := behind / 64
+			bitIndex := 63 - behind%64
+			if (obj.window[wordIndex]>>bitIndex)&1 != 0 {
+				return false
+			}
+			obj.window[wordIndex] |= 1 << bitIndex
+			return true
+		}
 		if diff >= totalBits {
 			for i := range obj.window {
 				obj.window[i] = 0
